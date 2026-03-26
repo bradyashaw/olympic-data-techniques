@@ -1,0 +1,431 @@
+\documentclass[12pt,letterpaper,final]{article}
+
+%\usepackage{Sweave}
+\usepackage{graphicx}
+\usepackage[hyphens]{url}
+\usepackage{natbib}
+\usepackage[hidelinks,breaklinks=true]{hyperref}
+\usepackage{caption}
+\usepackage{rotating}
+\usepackage{verbatim}
+\usepackage[title,titletoc,toc]{appendix}
+\usepackage{textcomp}
+\usepackage{wasysym}
+%\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+%\usepackage[tagged,highstructure]{accessibility}
+\ignoreprimitiveerror=1 
+
+% for use with kable R function
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{wrapfig}
+\usepackage{float}
+\usepackage{colortbl}
+\usepackage{pdflscape}
+\usepackage{tabu}
+\usepackage{threeparttable}
+\usepackage{threeparttablex}
+\usepackage[normalem]{ulem}
+\usepackage{makecell}
+\usepackage{xcolor}
+
+\setlength{\oddsidemargin}{0in}
+\setlength{\textwidth}{6.15in}
+%\setlength{\topmargin}{0.5in}
+\setlength{\textheight}{22cm}
+\setlength{\headheight}{0in}
+\setlength{\headsep}{0in}
+\setlength{\parskip}{5pt plus 2pt minus 3pt}
+
+\def\thefootnote{\fnsymbol{footnote}}
+\setcounter{footnote}{1}
+
+\renewcommand{\baselinestretch}{1.2}
+\renewcommand{\labelenumi}{(\roman{enumi})}
+
+\renewcommand{\topfraction}{1.0}
+\renewcommand{\bottomfraction}{1.0}
+\renewcommand{\textfraction}{0.0}
+\renewcommand{\floatpagefraction}{1.0}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{claim}[theorem]{Claim}
+\newtheorem{fact}[theorem]{Fact}
+
+\newcommand{\qedsymb}{\mbox{ }~\hfill~{\rule{2mm}{2mm}}}
+\newenvironment{proof}{\begin{trivlist}
+\item[\hspace{\labelsep}{\bf\noindent Proof: }]
+}{\qedsymb\end{trivlist}}
+
+\newfont{\msymb}{cmsy10 scaled 1000}
+
+\def\nullset{\mbox{\O}}
+\def\R{{I\!\!R}}
+\def\C{{I\!\!\!\!C}}
+\def\N{{I\!\!N}}
+
+\def\P{\mbox{\msymb P}}
+
+\pagenumbering{arabic}
+\pagestyle{plain}
+
+\parindent 0in
+
+\begin{document}
+
+<<echo=FALSE>>=
+library(knitr)
+knitr::opts_chunk$set(warning = FALSE)
+@
+
+%\SweaveOpts{concordance=TRUE}
+
+\begin{table}\centering
+\begin{tabular*}{6.15in}{@{\extracolsep{\fill}}|llr|} \hline
+Olympic Data Techniques in R & \hspace*{0.5 in} & Brady Shaw \\
+ & & \\
+\multicolumn{3}{|c|}{
+Web Scraping, OCR, Regular Expressions, and Tidy Data Workflows } \\
+ & & \\
+\hline
+\end{tabular*}
+\end{table}
+
+\section*{Overview}
+
+This project demonstrates several data science techniques in R, including web scraping, text processing with regular expressions, optical character recognition (OCR), data cleaning, table formatting, and tidy data transformation. The examples use Olympic data and a sample dataset to showcase practical workflows for extracting, cleaning, and presenting data.
+
+\newpage
+
+\section*{Web Scraping and Data Cleaning (Olympic Medal Table)}
+
+This section demonstrates how to scrape a table from Wikipedia, clean text fields, build a usable data frame, and visualize the resulting data.
+
+\begin{enumerate}
+\item \textbf{Load and inspect the medal table}
+
+The Olympic medal table was scraped from Wikipedia using \texttt{rvest}. After loading the page, the combined medal table was extracted and cleaned by removing the final total row.
+
+{\scriptsize
+<<>>=
+rm(list = ls())
+library(httr)
+library(XML)
+library(rvest)
+library(tidyverse)
+
+wiki_page <- read_html("https://en.wikipedia.org/wiki/All-time_Olympic_Games_medal_table")
+
+all_tables <- wiki_page %>%
+  html_elements("table") %>%
+  html_table(fill = TRUE)
+
+medal_table_raw <- all_tables[[17]]
+medal_table_clean <- medal_table_raw[-nrow(medal_table_raw), ]
+
+print(n = Inf, medal_table_clean)
+@
+}
+
+\newpage
+
+\item \textbf{Extract country names}
+
+The \texttt{NOC} column contains country names and, in some cases, abbreviations in parentheses. This step removes the abbreviations and other unwanted characters to isolate the country names.
+
+{\scriptsize
+<<>>=
+library(stringr)
+
+country_names <- str_remove_all(medal_table_clean$NOC, "\\s*\\([^\\)]*\\)")
+country_names <- str_remove_all(country_names, "[^A-Za-z ]")
+country_names <- unlist(country_names)
+country_names
+@
+}
+
+\newpage
+
+\item \textbf{Extract country abbreviations}
+
+This step extracts the abbreviated country codes that appear in parentheses for a small number of countries in the table.
+
+{\scriptsize
+<<>>=
+country_abbrev <- str_extract_all(medal_table_clean[2], "\\((.*?)\\)")
+country_abbrev <- str_remove_all(country_abbrev, "[()]")
+country_abbrev <- unlist(country_abbrev)
+print(country_abbrev)
+@
+}
+
+\newpage
+
+\item \textbf{Build a cleaned medal table}
+
+A new data frame was created containing rank, country name, country abbreviation, and total medals. Medal totals were converted to integer form by removing commas.
+
+{\scriptsize
+<<>>=
+country_abbrev_full <- str_extract_all(medal_table_clean$NOC, "\\((.*?)\\)")
+country_abbrev_full <- str_remove_all(country_abbrev_full, "[()]")
+country_abbrev_full <- unlist(country_abbrev_full)
+country_abbrev_full <- str_replace_all(country_abbrev_full, "character\\(0\\)", "")
+
+medal_totals <- str_replace_all(medal_table_clean$Total, ",", "")
+medal_totals <- as.integer(medal_totals)
+country_names <- as.character(country_names)
+
+medal_table_final <- data.frame(
+  Rank = medal_table_clean$Rank,
+  Name = country_names,
+  Abbrev = country_abbrev_full,
+  Total = medal_totals
+)
+
+medal_table_final
+@
+}
+
+\textbf{Formatted medal table}
+
+{\scriptsize
+<<results="asis">>=
+library(knitr)
+library(kableExtra)
+
+kable(
+  medal_table_final,
+  format = "latex",
+  booktabs = TRUE,
+  longtable = TRUE,
+  caption = "Olympic Medal Table: Combined Total (1896-2024)",
+  align = c("r", "l", "c", "r")
+) %>%
+  kable_styling(
+    latex_options = c("repeat_header", "striped"),
+    font_size = 8,
+    stripe_color = "gray!15",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, width = "1cm") %>%
+  column_spec(2, width = "5cm") %>%
+  column_spec(3, width = "1.5cm") %>%
+  column_spec(4, width = "2cm")
+@
+}
+
+\newpage
+
+\item \textbf{Visualize medal totals with a boxplot}
+
+To examine the distribution of medal totals across countries, a horizontal boxplot was created.
+
+{\scriptsize
+<<>>=
+bp <- boxplot(
+  medal_table_final$Total,
+  horizontal = TRUE,
+  main = "Total Medals by Country",
+  xlab = "Number of Medals"
+)
+bp$out
+min(bp$out)
+@
+}
+
+\textbf{Comment}
+
+The medal totals are strongly right-skewed. A small number of countries have substantially larger medal counts than the rest, which appear as outliers in the boxplot.
+
+\end{enumerate}
+
+\newpage
+
+\section*{Text Extraction with OCR and Regex (Olympic Host Cities)}
+
+This section demonstrates how OCR output can be extracted from image files, cleaned with regular expressions, and organized into a structured data frame.
+
+\begin{figure}[h]
+\begin{center}
+\includegraphics[width=6in]{data/Olympics_1.jpg} \\
+\includegraphics[width=2.5in]{data/Olympics_2.jpg}
+\caption{\label{Olympics}
+Host cities of the Summer Olympics since 1896.}
+\end{center}
+\end{figure}
+
+\newpage
+
+\begin{enumerate}
+\item \textbf{Extract raw text from the images}
+
+OCR was applied to two image files containing Summer Olympic host city information. The resulting text strings were then combined for later processing.
+
+{\scriptsize
+<<>>=
+library(tesseract)
+library(magick)
+
+img1 <- image_read("data/Olympics_1.jpg")
+text1 <- ocr(img1, engine = "eng")
+
+img2 <- image_read("data/Olympics_2.jpg")
+text2 <- ocr(img2, engine = "eng")
+
+ocr_text <- paste(text1, text2)
+cat(ocr_text)
+@
+}
+
+\newpage
+
+\item \textbf{Extract city-year pairs}
+
+Regular expressions were used to identify strings containing city names followed by four-digit years.
+
+{\scriptsize
+<<>>=
+library(stringr)
+
+city_year_pairs <- str_extract_all(ocr_text, "[A-Za-z][^\\d]*?\\d{4}")
+print(city_year_pairs)
+@
+}
+
+\newpage
+
+\item \textbf{Clean and standardize the extracted text}
+
+The OCR output required additional cleaning to fix formatting issues, remove stray characters, and standardize capitalization across city names.
+
+{\scriptsize
+<<>>=
+city_year_pairs[[1]][25] <- str_to_upper(city_year_pairs[[1]][25])
+city_year_pairs[[1]] <- str_replace_all(city_year_pairs[[1]], "[^A-Z0-9 /.]", "")
+city_year_pairs[[1]] <- str_replace_all(city_year_pairs[[1]], "\\b[A-Z]\\b\\s*", "")
+city_year_pairs[[1]][2:31] <- str_to_title(city_year_pairs[[1]][2:31])
+city_year_pairs[[1]][2] <- str_replace(city_year_pairs[[1]][2], "w", "j")
+city_year_pairs[[1]][16] <- str_replace_all(city_year_pairs[[1]][16], "Melbourne/", "")
+city_year_pairs[[1]][19] <- str_replace_all(city_year_pairs[[1]][19], "Stogkholm4656", "Melbourne/Stockholm 1956")
+city_year_pairs[[1]] <- str_trim(city_year_pairs[[1]])
+city_year_pairs
+@
+}
+
+\textbf{Comment}
+
+A few OCR results required manual correction, including Beijing and Melbourne/Stockholm 1956.
+
+\newpage
+
+\item \textbf{Create a host city data frame}
+
+The cleaned city-year pairs were separated into city and year columns and then sorted chronologically.
+
+{\scriptsize
+<<>>=
+library(dplyr)
+
+city_names <- str_replace_all(city_year_pairs[[1]], "[0-9]", "")
+years <- str_replace_all(city_year_pairs[[1]], "[^0-9]", "")
+city_names <- str_trim(city_names)
+
+host_city_table <- data.frame(
+  City = city_names,
+  Year = years
+)
+
+host_city_table <- arrange(host_city_table, Year)
+host_city_table
+@
+}
+
+\newpage
+
+\item \textbf{Format the final host city table}
+
+The final host city data frame was formatted as a LaTeX table for readable presentation.
+
+{\scriptsize
+<<results="asis">>=
+kable(
+  host_city_table,
+  format = "latex",
+  booktabs = TRUE,
+  longtable = TRUE,
+  caption = "Summer Olympics Host Cities",
+  align = c("l", "r")
+) %>%
+  kable_styling(
+    latex_options = c("repeat_header", "striped"),
+    font_size = 8,
+    stripe_color = "gray!15",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, width = "5cm") %>%
+  column_spec(2, width = "5cm")
+@
+}
+
+\end{enumerate}
+
+\newpage
+
+\section*{Data Transformation with Tidyverse}
+
+This section demonstrates how a wide data set can be transformed into tidy long format using a single piped tidyverse workflow.
+
+\textbf{Original code}
+
+{\scriptsize
+<<>>=
+library(tidyverse)
+
+data(Pima.tr2, package = "MASS")
+
+PimaV <- select(Pima.tr2, glu:age)
+PimaVdf <- as.data.frame(scale(PimaV))
+PimaVdf2 <- reshape(PimaVdf,
+  idvar = "number",
+  times = names(PimaVdf),
+  timevar = "variable",
+  varying = list(names(PimaVdf)),
+  direction = "long"
+)
+ggplot(PimaVdf2, aes(x = variable, y = glu)) +
+  geom_boxplot() +
+  ylab("Standardized Scale")
+@
+}
+
+\textbf{Tidyverse pipeline version}
+
+{\scriptsize
+<<eval=TRUE>>=
+library(tidyverse)
+data(Pima.tr2, package = "MASS")
+
+Pima.tr2 %>%
+  select(glu:age) %>%
+  scale() %>%
+  as.data.frame() %>%
+  gather(key = "variable", value = "value") %>%
+  ggplot(aes(x = variable, y = value)) +
+  geom_boxplot() +
+  ylab("Standardized Scale")
+@
+}
+
+\newpage
+
+\section*{Conclusion}
+
+This project highlights several practical data science techniques in R, including web scraping, OCR, regular expressions, table formatting, visualization, and tidy data transformation. Together, these examples demonstrate an ability to extract data from messy sources, clean and structure it, and present results in a readable format.
+
+\end{document}
